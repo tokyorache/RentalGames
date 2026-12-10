@@ -33,6 +33,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
  <button class="tab" data-tab="rentals">Аренды</button>
  <button class="tab" data-tab="accountsView">Аккаунты</button>
  <button class="tab" data-tab="finance">Финансы</button>
+ <button class="tab" data-tab="analytics">Аналитика</button>
  <button class="tab" data-tab="backup">Резервная копия</button>
 </nav>
 <section id="import" class="panel">
@@ -45,6 +46,21 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
 </section>
 <section id="rentals" class="panel hidden"><div class="row"><h2>Последние аренды</h2><span class="pill" id="rentalCount">0</span></div><div id="rentalTable" class="empty">Пока нет записей.</div></section>
 <section id="accountsView" class="panel hidden"><h2>Аккаунты</h2><div id="accountTable" class="empty">Пока нет записей.</div></section>
+<section id="analytics" class="panel hidden">
+ <h2>Аналитика</h2>
+ <p class="note">Все показатели дохода по месяцам, аккаунтам и играм рассчитаны по валовому начислению до комиссии 10%. Источник — импортированные записи аренд.</p>
+ <div class="cards">
+  <div class="card"><small>Всего аренд</small><strong id="anRentals">0</strong></div>
+  <div class="card"><small>Начислено минут</small><strong id="anMinutes">0</strong></div>
+  <div class="card"><small>Валовый доход</small><strong id="anGross">0 ₽</strong></div>
+  <div class="card"><small>Уникальных игр</small><strong id="anGames">0</strong></div>
+ </div>
+ <h3>По месяцам</h3><div id="monthlyAnalytics" class="empty">Нет данных.</div>
+ <h3>По аккаунтам</h3><div id="accountAnalytics" class="empty">Нет данных.</div>
+ <h3>По играм</h3><div id="gameAnalytics" class="empty">Нет данных.</div>
+ <h3>Финансовые операции</h3><div id="opsAnalytics" class="empty">Нет данных.</div>
+ <h3>Снимки баланса RentalGames</h3><div id="balanceAnalytics" class="empty">Снимков пока нет.</div>
+</section>
 <section id="finance" class="panel hidden">
  <h2>Финансы</h2>
  <div class="cards">
@@ -105,7 +121,34 @@ function parseRows(raw){
  const key=[date,minutes,login.toLowerCase(),game.toLowerCase()].join('|');parsed.push({key,date,minutes,login,game,importedAt:new Date().toISOString()});});
  return {parsed,bad,total:groups.length,lines:lines.length};
 }
-async function refresh(){const a=await all();const ops=await allOps();const totalMin=a.reduce((s,x)=>s+x.minutes,0);const rub=totalMin*3.5/60;const accounts=[...new Set(a.map(x=>x.login))];renderFinance(a,ops);document.getElementById('earned').textContent=rub.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('minutes').textContent=totalMin.toLocaleString('ru-RU',{maximumFractionDigits:2});document.getElementById('records').textContent=a.length.toLocaleString('ru-RU');document.getElementById('accounts').textContent=accounts.length;document.getElementById('countPill').textContent=a.length+' записей';document.getElementById('rentalCount').textContent=a.length;
+function renderAnalytics(rows,ops){
+ const sum=arr=>arr.reduce((v,x)=>v+(Number(x.minutes)||0),0);
+ const total=sum(rows), games=new Set(rows.map(x=>x.game));
+ document.getElementById('anRentals').textContent=rows.length.toLocaleString('ru-RU');
+ document.getElementById('anMinutes').textContent=total.toLocaleString('ru-RU',{maximumFractionDigits:2});
+ document.getElementById('anGross').textContent=rub(money(total));
+ document.getElementById('anGames').textContent=games.size.toLocaleString('ru-RU');
+ const aggregate=(keyFn)=>{const m=new Map();rows.forEach(x=>{const k=keyFn(x);if(!m.has(k))m.set(k,{name:k,count:0,minutes:0});const v=m.get(k);v.count++;v.minutes+=Number(x.minutes)||0;});return [...m.values()].map(v=>({...v,income:money(v.minutes)})).sort((a,b)=>b.income-a.income);};
+ const monthRows=aggregate(x=>(x.date||'').slice(0,7)||'Без даты');
+ const renderTable=(target,data,first='Период')=>{
+  document.getElementById(target).innerHTML=data.length?'<div class="table-wrap"><table><thead><tr><th>'+first+'</th><th class="right">Аренд</th><th class="right">Минут</th><th class="right">Валовый доход</th></tr></thead><tbody>'+data.map(v=>`<tr><td>${escapeHtml(v.name)}</td><td class="right">${v.count.toLocaleString('ru-RU')}</td><td class="right">${v.minutes.toLocaleString('ru-RU',{maximumFractionDigits:2})}</td><td class="right">${rub(v.income)}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">Нет данных.</div>';
+ };
+ renderTable('monthlyAnalytics',monthRows,'Месяц');
+ renderTable('accountAnalytics',aggregate(x=>x.login),'Аккаунт');
+ renderTable('gameAnalytics',aggregate(x=>x.game),'Игра');
+ const steam=ops.filter(x=>x.type==='steam'),withdraw=ops.filter(x=>x.type==='withdrawal'),snap=ops.filter(x=>x.type==='snapshot');
+ const steamUsd=steam.reduce((v,x)=>v+(Number(x.amountUsd)||0),0),steamMin=sum(steam);
+ const withdrawRub=withdraw.reduce((v,x)=>v+(Number(x.amountRub)||0),0),withdrawMin=sum(withdraw);
+ const cards=[
+  ['Пополнения Steam',steam.length+' операций',steamUsd.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' $',steamMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.'],
+  ['Выводы на карту',withdraw.length+' операций',rub(withdrawRub)+' до комиссии',withdrawMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин. списано'],
+  ['После комиссии 3%', '', rub(withdrawRub*.97), ''],
+  ['Комиссия за переводы', '', calcTransfers(rows).fee.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.', '10% от переводимых минут']
+ ];
+ document.getElementById('opsAnalytics').innerHTML='<div class="table-wrap"><table><thead><tr><th>Тип</th><th>Количество</th><th>Сумма</th><th>Минуты</th></tr></thead><tbody>'+cards.map(v=>'<tr>'+v.map((x,i)=>'<td'+(i?' class="right"':'')+'>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ document.getElementById('balanceAnalytics').innerHTML=snap.length?'<div class="table-wrap"><table><thead><tr><th>Дата</th><th class="right">Остаток, мин.</th><th>Комментарий</th></tr></thead><tbody>'+snap.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<tr><td>${escapeHtml(x.date)}</td><td class="right">${Number((x.amountMinutes??x.minutes)||0).toLocaleString('ru-RU',{maximumFractionDigits:2})}</td><td>${escapeHtml(x.note||'—')}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">Снимков пока нет.</div>';
+}
+async function refresh(){const a=await all();const ops=await allOps();const totalMin=a.reduce((s,x)=>s+x.minutes,0);const rub=totalMin*3.5/60;const accounts=[...new Set(a.map(x=>x.login))];renderFinance(a,ops);renderAnalytics(a,ops);document.getElementById('earned').textContent=rub.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('minutes').textContent=totalMin.toLocaleString('ru-RU',{maximumFractionDigits:2});document.getElementById('records').textContent=a.length.toLocaleString('ru-RU');document.getElementById('accounts').textContent=accounts.length;document.getElementById('countPill').textContent=a.length+' записей';document.getElementById('rentalCount').textContent=a.length;
  const sorted=[...a].sort((x,y)=>y.date.localeCompare(x.date));document.getElementById('rentalTable').innerHTML=sorted.length?'<table><thead><tr><th>Дата</th><th>Аккаунт / игра</th><th class="right">Мин.</th></tr></thead><tbody>'+sorted.slice(0,100).map(x=>`<tr><td>${new Date(x.date).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</td><td>${escapeHtml(x.login)}<br><span class="muted">${escapeHtml(x.game)}</span></td><td class="right">${x.minutes}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Пока нет записей.</div>';
  const counts={};a.forEach(x=>counts[x.login]=(counts[x.login]||0)+1);document.getElementById('accountTable').innerHTML=accounts.length?'<table><thead><tr><th>Логин</th><th class="right">Аренд</th></tr></thead><tbody>'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td class="right">${v}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Пока нет записей.</div>';
 }
@@ -114,7 +157,7 @@ document.getElementById('importBtn').onclick=async()=>{const status=document.get
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('main section').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab))});
 function rub(v){return Number(v||0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽'}
 function money(n){return Number(n||0)*3.5/60}
-function calcTransfers(rentals){const by={};rentals.forEach(x=>(by[x.login]??=[]).push(x));let transferred=0,pending=0,events=[];Object.entries(by).forEach(([login,rows])=>{rows.sort((a,b)=>a.date.localeCompare(b.date));let acc=0;rows.forEach(x=>{acc+=Number(x.minutes)||0;if(acc>=1000){const net=acc*.9;transferred+=net;events.push({date:x.date.slice(0,10),type:'transfer',minutes:net,login});acc=0;}});pending+=acc;});return {transferred,pending,events};}
+function calcTransfers(rentals){const by={};rentals.forEach(x=>(by[x.login]??=[]).push(x));let transferred=0,pending=0,fee=0,events=[];Object.entries(by).forEach(([login,rows])=>{rows.sort((a,b)=>a.date.localeCompare(b.date));let acc=0;rows.forEach(x=>{acc+=Number(x.minutes)||0;if(acc>=1000){const net=acc*.9;fee+=acc-net;transferred+=net;events.push({date:x.date.slice(0,10),type:'transfer',minutes:net,login});acc=0;}});pending+=acc;});return {transferred,pending,fee,events};}
 function renderFinance(rentals,ops){
  const t=calcTransfers(rentals),events=[...t.events,...ops].sort((a,b)=>a.date.localeCompare(b.date));let bal=0,hasSnapshot=false;
  events.forEach(o=>{if(o.type==='transfer')bal+=Number(o.minutes)||0;else if(o.type==='steam'||o.type==='withdrawal')bal-=Number(o.minutes)||0;else if(o.type==='snapshot'){bal=Number(o.amountMinutes??o.minutes)||0;hasSnapshot=true;}});
