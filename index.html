@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.webmanifest">
+<title>RentalGames — учёт</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--muted:#9aa8c2;--line:#28344d;--accent:#8bb7ff;--good:#7ed6ad;--warn:#ffd27d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f3f6fc;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:auto}.top{padding:24px 0 16px}h1{font-size:27px;margin:0 0 6px}.sub,.muted{color:var(--muted)}.sub{font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px}.card small{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}.card strong{font-size:22px;font-variant-numeric:tabular-nums}
+.panel{margin:12px 0}.panel h2{font-size:17px;margin:0 0 12px}.tabs{display:flex;gap:8px;overflow:auto;margin:12px 0}.tab{border:1px solid var(--line);background:transparent;color:#dce6f8;padding:9px 13px;border-radius:20px;white-space:nowrap}.tab.active{background:#263b60;border-color:#45679c}
+textarea{width:100%;min-height:180px;background:#0d1527;color:#f3f6fc;border:1px solid var(--line);border-radius:12px;padding:12px;font:14px/1.5 ui-monospace,monospace;resize:vertical}
+button{cursor:pointer}.primary{width:100%;padding:13px;border:0;border-radius:12px;background:#8bb7ff;color:#0b1020;font-weight:700;margin-top:10px}.secondary{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#1a2740;color:#e8efff}
+.note{font-size:13px;color:var(--muted);line-height:1.45}.status{margin-top:10px;font-size:14px;line-height:1.45}.ok{color:var(--good)}.err{color:#ff9e9e}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:9px 5px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}.right{text-align:right}.empty{color:var(--muted);padding:12px 0;font-size:14px}
+.hidden{display:none}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.pill{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:4px 8px;color:var(--muted)}
+@media(min-width:600px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="row"><div><h1>RentalGames</h1><div class="sub">Локальный учёт аренд · данные на этом устройстве</div></div><span class="pill" id="countPill">0 записей</span></div></header>
+<div class="cards">
+ <div class="card"><small>Начислено за аренды</small><strong id="earned">0,00 ₽</strong></div>
+ <div class="card"><small>Начислено минут</small><strong id="minutes">0</strong></div>
+ <div class="card"><small>Записей</small><strong id="records">0</strong></div>
+ <div class="card"><small>Аккаунтов</small><strong id="accounts">0</strong></div>
+</div>
+<nav class="tabs">
+ <button class="tab active" data-tab="import">Импорт</button>
+ <button class="tab" data-tab="rentals">Аренды</button>
+ <button class="tab" data-tab="accountsView">Аккаунты</button>
+ <button class="tab" data-tab="backup">Резервная копия</button>
+</nav>
+<section id="import" class="panel">
+ <h2>Импорт статистики</h2>
+ <p class="note">Вставь скопированный блок из RentalGames. Поддерживается формат из четырёх строк на аренду: дата и время, минуты, логин, игра. Разделители строк могут быть табуляцией или переносами строк.</p>
+ <textarea id="paste" placeholder="27.02.2026 14:30&#10;27,2&#10;login@example.com&#10;Название игры"></textarea>
+ <button class="primary" id="importBtn">Проверить и импортировать</button>
+ <div id="importStatus" class="status"></div>
+ <p class="note">Пока приложение распознаёт только четырёхстрочный формат. Перед импортом оно покажет результат и пропустит уже добавленные записи.</p>
+</section>
+<section id="rentals" class="panel hidden"><div class="row"><h2>Последние аренды</h2><span class="pill" id="rentalCount">0</span></div><div id="rentalTable" class="empty">Пока нет записей.</div></section>
+<section id="accountsView" class="panel hidden"><h2>Аккаунты</h2><div id="accountTable" class="empty">Пока нет записей.</div></section>
+<section id="backup" class="panel hidden"><h2>Резервная копия</h2><p class="note">Экспортируй файл регулярно. Данные хранятся локально в браузере этого устройства; очистка данных Safari может удалить их.</p><button class="secondary" id="exportBtn">Скачать резервную копию</button> <label class="secondary" for="restoreFile">Импортировать копию</label><input id="restoreFile" type="file" accept="application/json" class="hidden"><div id="backupStatus" class="status"></div></section>
+</main>
+<script>
+const DB='rentalgames_local_v1', STORE='rentals';
+let db;
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{const d=req.result;const s=d.createObjectStore(STORE,{keyPath:'key'});s.createIndex('date','date');};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>reject(req.error)})}
+function all(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function putMany(items){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),s=tx.objectStore(STORE);items.forEach(x=>s.put(x));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+function clearAll(){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+function norm(s){return String(s??'').trim().replace(/\s+/g,' ')}
+function parseMinutes(s){let x=norm(s).replace(',','.');if(!/^\d+(?:\.\d+)?$/.test(x))return null;return Number(x)}
+function parseDate(s){let v=norm(s);let m=v.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);if(!m)return null;let [,d,mo,y,h='0',mi='0',se='0']=m;let dt=new Date(+y,+mo-1,+d,+h,+mi,+se);if(dt.getFullYear()!=+y||dt.getMonth()!=+mo-1||dt.getDate()!=+d)return null;return dt.toISOString()}
+function parseRows(raw){
+ let lines=raw.replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean);
+ // Support pasted TSV where each rental is four columns in one row or four lines.
+ let groups=[];
+ if(lines.some(x=>x.includes('\t'))){
+   for(const line of lines){let c=line.split('\t').map(norm);if(c.length>=4)groups.push(c.slice(0,4));}
+ } else {
+   for(let i=0;i+3<lines.length;i+=4)groups.push(lines.slice(i,i+4));
+ }
+ let parsed=[],bad=[];
+ groups.forEach((g,i)=>{const date=parseDate(g[0]),minutes=parseMinutes(g[1]),login=norm(g[2]),game=norm(g[3]);if(!date||minutes===null||!login||!game){bad.push(i+1);return}
+ const key=[date,minutes,login.toLowerCase(),game.toLowerCase()].join('|');parsed.push({key,date,minutes,login,game,importedAt:new Date().toISOString()});});
+ return {parsed,bad,total:groups.length,lines:lines.length};
+}
+async function refresh(){const a=await all();const totalMin=a.reduce((s,x)=>s+x.minutes,0);const rub=totalMin*3.5/60;const accounts=[...new Set(a.map(x=>x.login))];document.getElementById('earned').textContent=rub.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('minutes').textContent=totalMin.toLocaleString('ru-RU',{maximumFractionDigits:2});document.getElementById('records').textContent=a.length.toLocaleString('ru-RU');document.getElementById('accounts').textContent=accounts.length;document.getElementById('countPill').textContent=a.length+' записей';document.getElementById('rentalCount').textContent=a.length;
+ const sorted=[...a].sort((x,y)=>y.date.localeCompare(x.date));document.getElementById('rentalTable').innerHTML=sorted.length?'<table><thead><tr><th>Дата</th><th>Аккаунт / игра</th><th class="right">Мин.</th></tr></thead><tbody>'+sorted.slice(0,100).map(x=>`<tr><td>${new Date(x.date).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</td><td>${escapeHtml(x.login)}<br><span class="muted">${escapeHtml(x.game)}</span></td><td class="right">${x.minutes}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Пока нет записей.</div>';
+ const counts={};a.forEach(x=>counts[x.login]=(counts[x.login]||0)+1);document.getElementById('accountTable').innerHTML=accounts.length?'<table><thead><tr><th>Логин</th><th class="right">Аренд</th></tr></thead><tbody>'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td class="right">${v}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Пока нет записей.</div>';
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.getElementById('importBtn').onclick=async()=>{const status=document.getElementById('importStatus');try{const {parsed,bad,total,lines}=parseRows(document.getElementById('paste').value);if(!total){status.innerHTML='<span class="err">Не удалось распознать записи. Проверь формат вставки.</span>';return}const existing=new Set((await all()).map(x=>x.key));const fresh=parsed.filter(x=>!existing.has(x.key));const dup=parsed.length-fresh.length;if(fresh.length)await putMany(fresh);await refresh();status.innerHTML=`<span class="ok">Добавлено: ${fresh.length}. Дубликатов пропущено: ${dup}.</span>${bad.length?`<br><span class="err">Не распознано групп: ${bad.length} (номера: ${bad.join(', ')}).</span>`:''}<br><span class="muted">Всего групп: ${total}; строк после очистки: ${lines}.</span>`;}catch(e){status.innerHTML='<span class="err">Ошибка импорта: '+escapeHtml(e.message)+'</span>'}};
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('main section').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab))});
+document.getElementById('exportBtn').onclick=async()=>{const data=await all();const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),rentals:data},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='rentalgames-backup.json';a.click();URL.revokeObjectURL(a.href);document.getElementById('backupStatus').textContent='Резервная копия подготовлена.'};
+document.getElementById('restoreFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const obj=JSON.parse(await f.text());if(!Array.isArray(obj.rentals))throw Error('Неверный формат файла');await clearAll();await putMany(obj.rentals);await refresh();document.getElementById('backupStatus').textContent='Копия восстановлена.'}catch(err){document.getElementById('backupStatus').textContent='Ошибка: '+err.message}};
+openDB().then(refresh).catch(e=>alert('Не удалось открыть локальную базу: '+e.message));
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>
