@@ -55,7 +55,15 @@ function putMany(items){return new Promise((resolve,reject)=>{const tx=db.transa
 function clearAll(){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 function norm(s){return String(s??'').trim().replace(/\s+/g,' ')}
 function parseMinutes(s){let x=norm(s).replace(',','.');if(!/^\d+(?:\.\d+)?$/.test(x))return null;return Number(x)}
-function parseDate(s){let v=norm(s);let m=v.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);if(!m)return null;let [,d,mo,y,h='0',mi='0',se='0']=m;let dt=new Date(+y,+mo-1,+d,+h,+mi,+se);if(dt.getFullYear()!=+y||dt.getMonth()!=+mo-1||dt.getDate()!=+d)return null;return dt.toISOString()}
+function parseDate(s){
+ let v=norm(s),m;
+ // RentalGames export: YYYY-MM-DD H:MM:SS or YYYY-MM-DD HH:MM:SS
+ m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+ if(m){let [,y,mo,d,h='0',mi='0',se='0']=m;let dt=new Date(+y,+mo-1,+d,+h,+mi,+se);if(dt.getFullYear()!=+y||dt.getMonth()!=+mo-1||dt.getDate()!=+d)return null;return dt.toISOString()}
+ // Also accept DD.MM.YYYY, DD/MM/YYYY or DD-MM-YYYY
+ m=v.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+ if(!m)return null;let [,d,mo,y,h='0',mi='0',se='0']=m;let dt=new Date(+y,+mo-1,+d,+h,+mi,+se);if(dt.getFullYear()!=+y||dt.getMonth()!=+mo-1||dt.getDate()!=+d)return null;return dt.toISOString()
+}
 function parseRows(raw){
  let lines=raw.replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean);
  // Support pasted TSV where each rental is four columns in one row or four lines.
