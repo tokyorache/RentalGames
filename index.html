@@ -143,8 +143,8 @@ function renderAnalytics(rows,ops){
  document.getElementById('opsAnalytics').innerHTML='<div class="table-wrap"><table><thead><tr><th>Тип</th><th>Количество</th><th>Сумма</th><th>Минуты</th></tr></thead><tbody>'+cards.map(v=>'<tr>'+v.map((x,i)=>'<td'+(i?' class="right"':'')+'>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
  document.getElementById('balanceAnalytics').innerHTML=snap.length?'<div class="table-wrap"><table><thead><tr><th>Дата</th><th class="right">Остаток, мин.</th><th>Комментарий</th></tr></thead><tbody>'+snap.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<tr><td>${escapeHtml(x.date)}</td><td class="right">${Number((x.amountMinutes??x.minutes)||0).toLocaleString('ru-RU',{maximumFractionDigits:2})}</td><td>${escapeHtml(x.note||'—')}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">Снимков пока нет.</div>';
 }
-async function refresh(){const a=await all();const ops=await allOps();const totalMin=a.reduce((s,x)=>s+(Number(x.minutes)||0),0);const earnedRub=totalMin*3.5/60;const accounts=[...new Set(a.map(x=>x.login))];renderFinance(a,ops);renderAnalytics(a,ops);document.getElementById('earned').textContent=earnedRub.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('minutes').textContent=totalMin.toLocaleString('ru-RU',{maximumFractionDigits:2});document.getElementById('accounts').textContent=accounts.length;document.getElementById('countPill').textContent=a.length.toLocaleString('ru-RU')+' записей';document.getElementById('accountTotal').textContent=accounts.length+' аккаунтов';
- const snapshots=ops.filter(o=>o.type==='snapshot').sort((x,y)=>(y.date||'').localeCompare(x.date||''));const latest=snapshots[0];const rgMin=latest?Number(latest.amountMinutes??latest.minutes)||0:null;document.getElementById('rgMinutes').textContent=rgMin===null?'Нет снимка':rgMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';document.getElementById('rgRub').textContent=rgMin===null?'— ₽':(rgMin*3.5/60).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('rgBalanceCaption').textContent=latest?'Эквивалент последнего снимка от '+latest.date+' · 3,50 ₽ / 60 мин.':'Добавь снимок минут в разделе «Финансы», чтобы увидеть баланс.';
+async function refresh(){const a=await all();const ops=await allOps();const totalMin=a.reduce((s,x)=>s+(Number(x.minutes)||0),0);const earnedRub=totalMin*3.5/60;const accounts=[...new Set(a.map(x=>x.login))];const finance=renderFinance(a,ops);renderAnalytics(a,ops);document.getElementById('earned').textContent=earnedRub.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('minutes').textContent=totalMin.toLocaleString('ru-RU',{maximumFractionDigits:2});document.getElementById('accounts').textContent=accounts.length;document.getElementById('countPill').textContent=a.length.toLocaleString('ru-RU')+' записей';document.getElementById('accountTotal').textContent=accounts.length+' аккаунтов';
+ const snapshots=ops.filter(o=>o.type==='snapshot').sort((x,y)=>(y.date||'').localeCompare(x.date||''));const latest=snapshots[0];const rgMin=finance.balance;document.getElementById('rgMinutes').textContent=rgMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';document.getElementById('rgRub').textContent=(rgMin*3.5/60).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('rgBalanceCaption').textContent=latest?'Расчётный баланс · последний снимок для сверки от '+latest.date+' · 3,50 ₽ / 60 мин.':'Расчётный баланс · снимок используется только для сверки · 3,50 ₽ / 60 мин.';
  const counts={};a.forEach(x=>counts[x.login]=(counts[x.login]||0)+1);const list=Object.entries(counts).sort((x,y)=>y[1]-x[1]);const html=list.length?list.map(([login,n])=>`<div class="account-item"><div class="account-name">${escapeHtml(login)}</div><div class="account-count">${n.toLocaleString('ru-RU')} <small>аренд</small></div></div>`).join(''):'<div class="empty">Пока нет записей.</div>';document.getElementById('accountTable').innerHTML=html;document.getElementById('dashboardAccounts').innerHTML=list.slice(0,3).map(([login,n])=>`<div class="account-item"><div class="account-name">${escapeHtml(login)}</div><div class="account-count">${n.toLocaleString('ru-RU')} <small>аренд</small></div></div>`).join('')||'<div class="empty">Пока нет записей.</div>';
  const sorted=[...a].sort((x,y)=>y.date.localeCompare(x.date));document.getElementById('rentalTable').innerHTML=sorted.length?'<table><thead><tr><th>Дата</th><th>Аккаунт / игра</th><th class="right">Мин.</th></tr></thead><tbody>'+sorted.slice(0,100).map(x=>`<tr><td>${new Date(x.date).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</td><td>${escapeHtml(x.login)}<br><span class="muted">${escapeHtml(x.game)}</span></td><td class="right">${x.minutes}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Пока нет записей.</div>';document.getElementById('rentalCount').textContent=a.length;
 }
@@ -153,13 +153,31 @@ document.getElementById('importBtn').onclick=async()=>{const status=document.get
 function showScreen(id){document.querySelectorAll('main > section.screen').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.getElementById('import').classList.add('hidden');document.getElementById('backup').classList.add('hidden');document.getElementById('analytics').classList.add('hidden');document.getElementById('rentals').classList.add('hidden');}document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>showScreen(b.dataset.tab));document.getElementById('settingsBtn').onclick=()=>{showScreen('settingsView');document.getElementById('import').classList.add('hidden');document.getElementById('backup').classList.add('hidden')};document.getElementById('goAccounts').onclick=()=>showScreen('accountsView');document.getElementById('showImport').onclick=()=>{showScreen('settingsView');document.getElementById('import').classList.remove('hidden');document.getElementById('backup').classList.add('hidden')};document.getElementById('showBackup').onclick=()=>{showScreen('settingsView');document.getElementById('backup').classList.remove('hidden');document.getElementById('import').classList.add('hidden')};
 function rub(v){return Number(v||0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽'}
 function money(n){return Number(n||0)*3.5/60}
-function calcTransfers(rentals){const by={};rentals.forEach(x=>(by[x.login]??=[]).push(x));let transferred=0,pending=0,fee=0,events=[];Object.entries(by).forEach(([login,rows])=>{rows.sort((a,b)=>a.date.localeCompare(b.date));let acc=0;rows.forEach(x=>{acc+=Number(x.minutes)||0;if(acc>=1000){const net=acc*.9;fee+=acc-net;transferred+=net;events.push({date:x.date.slice(0,10),type:'transfer',minutes:net,login});acc=0;}});pending+=acc;});return {transferred,pending,fee,events};}
+function calcTransfers(rentals){
+ // Минуты всех аккаунтов накапливаются на одном общем счёте.
+ // При достижении 1 000 минут переводится весь накопленный остаток;
+ // 10% удерживается в минутах, оставшаяся часть зачисляется на общий счёт.
+ const rows=[...rentals].sort((a,b)=>a.date.localeCompare(b.date));
+ let transferred=0,pending=0,fee=0,acc=0,events=[];
+ rows.forEach(x=>{
+  acc+=Number(x.minutes)||0;
+  if(acc>=1000){
+   const net=acc*.9;
+   fee+=acc-net;
+   transferred+=net;
+   events.push({date:x.date.slice(0,10),type:'transfer',minutes:net});
+   acc=0;
+  }
+ });
+ pending=acc;
+ return {transferred,pending,fee,events};
+}
 function renderFinance(rentals,ops){
  const t=calcTransfers(rentals),events=[...t.events,...ops].sort((a,b)=>a.date.localeCompare(b.date));let bal=0,hasSnapshot=false;
  events.forEach(o=>{if(o.type==='transfer')bal+=Number(o.minutes)||0;else if(o.type==='steam'||o.type==='withdrawal')bal-=Number(o.minutes)||0;else if(o.type==='snapshot'){bal=Number(o.amountMinutes??o.minutes)||0;hasSnapshot=true;}});
  document.getElementById('grossIncome').textContent=rub(money(rentals.reduce((s,x)=>s+(Number(x.minutes)||0),0)));
  document.getElementById('netIncome').textContent=t.transferred.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
- document.getElementById('sharedBalance').textContent=hasSnapshot?bal.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.':'Нет снимка';
+ document.getElementById('sharedBalance').textContent=bal.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
  document.getElementById('pendingMinutes').textContent=t.pending.toLocaleString('ru-RU',{maximumFractionDigits:2});
  const names={steam:'Пополнение Steam',withdrawal:'Вывод на карту',snapshot:'Снимок баланса'};
  document.getElementById('financeTable').innerHTML=ops.length?'<table><thead><tr><th>Дата</th><th>Операция</th><th class="right">Сумма / списание</th><th></th></tr></thead><tbody>'+ops.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(o=>{
@@ -173,6 +191,7 @@ function renderFinance(rentals,ops){
   return `<tr><td>${escapeHtml(o.date)}</td><td>${names[o.type]||o.type}${o.note?'<br><span class="muted">'+escapeHtml(o.note)+'</span>':''}</td><td class="right">${details}</td><td><button class="secondary delete-op" data-id="${escapeHtml(o.id)}" aria-label="Удалить операцию">Удалить</button></td></tr>`;
  }).join('')+'</tbody></table>':'<div class="empty">Операций пока нет.</div>';
  document.querySelectorAll('.delete-op').forEach(btn=>btn.onclick=async()=>{if(!confirm('Удалить эту финансовую операцию?'))return;await deleteOp(btn.dataset.id);await refresh();document.getElementById('financeStatus').innerHTML='<span class="ok">Операция удалена.</span>';});
+ return {balance:bal,hasSnapshot};
 }
 function updateOpForm(){
  const type=document.getElementById('opType').value,isSnapshot=type==='snapshot',isWithdrawal=type==='withdrawal';
