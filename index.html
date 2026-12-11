@@ -59,21 +59,22 @@
 <section id="finance" class="screen">
  <h2>Финансы</h2>
  <div class="cards">
-  <div class="card"><small>Валовый доход от аренд</small><strong id="grossIncome">0,00 ₽</strong></div>
-  <div class="card"><small>Расчётно переведено на общий счёт</small><strong id="netIncome">0 мин.</strong></div>
-  <div class="card"><small>Расчётный остаток общего счёта</small><strong id="sharedBalance">Нет снимка</strong></div>
-  <div class="card"><small>Остаток минут на аккаунтах</small><strong id="pendingMinutes">0</strong></div>
+  <div class="card"><small>Доход по статистике аренд</small><strong id="grossIncome">0,00 ₽</strong></div>
+  <div class="card"><small>Ваши аккаунты использовались</small><strong id="usedMinutes">0 мин.</strong></div>
+  <div class="card"><small>Баланс минут на общем счёте</small><strong id="sharedBalance">0 мин.</strong></div>
+  <div class="card"><small>Последний снимок для сверки</small><strong id="snapshotBalance">Нет снимка</strong></div>
+  <div class="card"><small>Расхождение со снимком</small><strong id="balanceDifference">—</strong></div>
  </div>
- <p class="note">Баланс RentalGames фиксируется только в минутах — сайт не показывает рублёвый остаток. Для операций в долларах рублёвый эквивалент считается справочно по тарифу 3,50 ₽ за 60 минут, без пересчёта валюты. Переводы минут рассчитываются по правилу: при накоплении 1 000 минут переводится весь остаток, после удержания комиссии 10%. Это расчётная модель, не подтверждение фактического перевода.</p>
+ <p class="note">Использование аккаунтов берётся из импортированной статистики. Баланс общего счёта формируется только по фактическим операциям: переносы увеличивают его на введённое количество минут после удержания 10%, пополнения Steam и выводы на карту уменьшают его на указанное количество минут. Снимки не меняют баланс и используются только для сверки. Рублёвый эквивалент рассчитывается справочно по тарифу 3,50 ₽ за 60 минут.</p>
  <h2>Добавить операцию</h2>
  <label class="note" for="opType">Тип операции</label>
  <select id="opType" style="width:100%;padding:11px;background:#0d1527;color:#fff;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px">
-  <option value="steam">Пополнение Steam</option><option value="withdrawal">Вывод на банковскую карту</option><option value="snapshot">Снимок баланса RentalGames</option>
+  <option value="transfer">Перенос времени на счёт</option><option value="steam">Пополнение Steam</option><option value="withdrawal">Вывод на банковскую карту</option><option value="snapshot">Снимок баланса для сверки</option>
  </select>
  <label class="note" for="opDate">Дата</label><input id="opDate" type="date" style="width:100%;padding:11px;background:#0d1527;color:#fff;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px">
  <div id="usdField"><label class="note" for="opUsd" id="usdLabel">Сумма пополнения Steam, $</label><input id="opUsd" type="number" min="0.01" step="0.01" placeholder="0.00" style="width:100%;padding:11px;background:#0d1527;color:#fff;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px"></div>
  <div id="rubField" class="hidden"><label class="note" for="opRub">Сумма вывода, ₽ (до комиссии)</label><input id="opRub" type="number" min="0.01" step="0.01" placeholder="0.00" style="width:100%;padding:11px;background:#0d1527;color:#fff;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px"></div>
- <div id="minutesField"><label class="note" for="opMinutes" id="minutesLabel">Списано минут</label><input id="opMinutes" type="number" min="0.01" step="0.01" placeholder="0" style="width:100%;padding:11px;background:#0d1527;color:#fff;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px"></div>
+ <div id="minutesField"><label class="note" for="opMinutes" id="minutesLabel">Количество минут</label><input id="opMinutes" type="number" min="0.01" step="0.01" placeholder="0" style="width:100%;padding:11px;background:#0d1527;color:#fff;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px"><div id="minutesHelp" class="note">Для переноса укажи минуты, фактически поступившие на общий счёт после удержания 10%.</div></div>
  <label class="note" for="opNote">Комментарий (необязательно)</label><input id="opNote" type="text" placeholder="Например, пополнение кошелька Steam" style="width:100%;padding:11px;background:#0d1527;color:#fff;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px">
  <button class="primary" id="saveOp">Сохранить операцию</button><div id="financeStatus" class="status"></div>
  <h2 style="margin-top:22px">История финансовых операций</h2><div id="financeTable" class="empty">Операций пока нет.</div>
@@ -138,13 +139,13 @@ function renderAnalytics(rows,ops){
   ['Пополнения Steam',steam.length+' операций',steamUsd.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' $',steamMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.'],
   ['Выводы на карту',withdraw.length+' операций',rub(withdrawRub)+' до комиссии',withdrawMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин. списано'],
   ['После комиссии 3%', '', rub(withdrawRub*.97), ''],
-  ['Комиссия за переводы', '', calcTransfers(rows).fee.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.', '10% от переводимых минут']
+  ['Переносы на общий счёт', ops.filter(x=>x.type==='transfer').length+' операций', transferNet(ops).toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин. зачислено', 'Удержание: '+transferFee(ops).toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.']
  ];
  document.getElementById('opsAnalytics').innerHTML='<div class="table-wrap"><table><thead><tr><th>Тип</th><th>Количество</th><th>Сумма</th><th>Минуты</th></tr></thead><tbody>'+cards.map(v=>'<tr>'+v.map((x,i)=>'<td'+(i?' class="right"':'')+'>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
  document.getElementById('balanceAnalytics').innerHTML=snap.length?'<div class="table-wrap"><table><thead><tr><th>Дата</th><th class="right">Остаток, мин.</th><th>Комментарий</th></tr></thead><tbody>'+snap.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<tr><td>${escapeHtml(x.date)}</td><td class="right">${Number((x.amountMinutes??x.minutes)||0).toLocaleString('ru-RU',{maximumFractionDigits:2})}</td><td>${escapeHtml(x.note||'—')}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">Снимков пока нет.</div>';
 }
-async function refresh(){const a=await all();const ops=await allOps();const totalMin=a.reduce((s,x)=>s+(Number(x.minutes)||0),0);const earnedRub=totalMin*3.5/60;const accounts=[...new Set(a.map(x=>x.login))];const finance=renderFinance(a,ops);renderAnalytics(a,ops);document.getElementById('earned').textContent=earnedRub.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('minutes').textContent=totalMin.toLocaleString('ru-RU',{maximumFractionDigits:2});document.getElementById('accounts').textContent=accounts.length;document.getElementById('countPill').textContent=a.length.toLocaleString('ru-RU')+' записей';document.getElementById('accountTotal').textContent=accounts.length+' аккаунтов';
- const snapshots=ops.filter(o=>o.type==='snapshot').sort((x,y)=>(y.date||'').localeCompare(x.date||''));const latest=snapshots[0];const rgMin=finance.balance;document.getElementById('rgMinutes').textContent=rgMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';document.getElementById('rgRub').textContent=(rgMin*3.5/60).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('rgBalanceCaption').textContent=latest?'Расчётный баланс · последний снимок для сверки от '+latest.date+' · 3,50 ₽ / 60 мин.':'Расчётный баланс · снимок используется только для сверки · 3,50 ₽ / 60 мин.';
+async function refresh(){const a=await all();const ops=await allOps();const totalMin=a.reduce((s,x)=>s+(Number(x.minutes)||0),0);const earnedRub=totalMin*3.5/60;const accounts=[...new Set(a.map(x=>x.login))];renderFinance(a,ops);renderAnalytics(a,ops);document.getElementById('earned').textContent=earnedRub.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('minutes').textContent=totalMin.toLocaleString('ru-RU',{maximumFractionDigits:2});document.getElementById('accounts').textContent=accounts.length;document.getElementById('countPill').textContent=a.length.toLocaleString('ru-RU')+' записей';document.getElementById('accountTotal').textContent=accounts.length+' аккаунтов';
+ const ledger=calcLedger(ops),rgMin=ledger.balance;document.getElementById('rgMinutes').textContent=rgMin.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';document.getElementById('rgRub').textContent=money(rgMin).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';document.getElementById('rgBalanceCaption').textContent='Расчётный баланс по финансовым операциям · 3,50 ₽ / 60 мин.';
  const counts={};a.forEach(x=>counts[x.login]=(counts[x.login]||0)+1);const list=Object.entries(counts).sort((x,y)=>y[1]-x[1]);const html=list.length?list.map(([login,n])=>`<div class="account-item"><div class="account-name">${escapeHtml(login)}</div><div class="account-count">${n.toLocaleString('ru-RU')} <small>аренд</small></div></div>`).join(''):'<div class="empty">Пока нет записей.</div>';document.getElementById('accountTable').innerHTML=html;document.getElementById('dashboardAccounts').innerHTML=list.slice(0,3).map(([login,n])=>`<div class="account-item"><div class="account-name">${escapeHtml(login)}</div><div class="account-count">${n.toLocaleString('ru-RU')} <small>аренд</small></div></div>`).join('')||'<div class="empty">Пока нет записей.</div>';
  const sorted=[...a].sort((x,y)=>y.date.localeCompare(x.date));document.getElementById('rentalTable').innerHTML=sorted.length?'<table><thead><tr><th>Дата</th><th>Аккаунт / игра</th><th class="right">Мин.</th></tr></thead><tbody>'+sorted.slice(0,100).map(x=>`<tr><td>${new Date(x.date).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</td><td>${escapeHtml(x.login)}<br><span class="muted">${escapeHtml(x.game)}</span></td><td class="right">${x.minutes}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">Пока нет записей.</div>';document.getElementById('rentalCount').textContent=a.length;
 }
@@ -153,60 +154,48 @@ document.getElementById('importBtn').onclick=async()=>{const status=document.get
 function showScreen(id){document.querySelectorAll('main > section.screen').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.getElementById('import').classList.add('hidden');document.getElementById('backup').classList.add('hidden');document.getElementById('analytics').classList.add('hidden');document.getElementById('rentals').classList.add('hidden');}document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>showScreen(b.dataset.tab));document.getElementById('settingsBtn').onclick=()=>{showScreen('settingsView');document.getElementById('import').classList.add('hidden');document.getElementById('backup').classList.add('hidden')};document.getElementById('goAccounts').onclick=()=>showScreen('accountsView');document.getElementById('showImport').onclick=()=>{showScreen('settingsView');document.getElementById('import').classList.remove('hidden');document.getElementById('backup').classList.add('hidden')};document.getElementById('showBackup').onclick=()=>{showScreen('settingsView');document.getElementById('backup').classList.remove('hidden');document.getElementById('import').classList.add('hidden')};
 function rub(v){return Number(v||0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽'}
 function money(n){return Number(n||0)*3.5/60}
-function calcTransfers(rentals){
- // Минуты всех аккаунтов накапливаются на одном общем счёте.
- // При достижении 1 000 минут переводится весь накопленный остаток;
- // 10% удерживается в минутах, оставшаяся часть зачисляется на общий счёт.
- const rows=[...rentals].sort((a,b)=>a.date.localeCompare(b.date));
- let transferred=0,pending=0,fee=0,acc=0,events=[];
- rows.forEach(x=>{
-  acc+=Number(x.minutes)||0;
-  if(acc>=1000){
-   const net=acc*.9;
-   fee+=acc-net;
-   transferred+=net;
-   events.push({date:x.date.slice(0,10),type:'transfer',minutes:net});
-   acc=0;
-  }
- });
- pending=acc;
- return {transferred,pending,fee,events};
+function transferNet(ops){return ops.filter(o=>o.type==='transfer').reduce((n,o)=>n+(Number(o.minutes)||0),0)}
+function transferFee(ops){return transferNet(ops)/0.9*0.1}
+function calcLedger(ops){
+ const events=ops.filter(o=>o.type==='transfer'||o.type==='steam'||o.type==='withdrawal').slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.createdAt||'').localeCompare(b.createdAt||''));
+ let balance=0;events.forEach(o=>{if(o.type==='transfer')balance+=Number(o.minutes)||0;else balance-=Number(o.minutes)||0;});
+ return {balance,credited:transferNet(ops),fee:transferFee(ops)};
 }
 function renderFinance(rentals,ops){
- const t=calcTransfers(rentals),events=[...t.events,...ops].sort((a,b)=>a.date.localeCompare(b.date));let bal=0,hasSnapshot=false;
- events.forEach(o=>{if(o.type==='transfer')bal+=Number(o.minutes)||0;else if(o.type==='steam'||o.type==='withdrawal')bal-=Number(o.minutes)||0;else if(o.type==='snapshot'){bal=Number(o.amountMinutes??o.minutes)||0;hasSnapshot=true;}});
- document.getElementById('grossIncome').textContent=rub(money(rentals.reduce((s,x)=>s+(Number(x.minutes)||0),0)));
- document.getElementById('netIncome').textContent=t.transferred.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
- document.getElementById('sharedBalance').textContent=bal.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
- document.getElementById('pendingMinutes').textContent=t.pending.toLocaleString('ru-RU',{maximumFractionDigits:2});
- const names={steam:'Пополнение Steam',withdrawal:'Вывод на карту',snapshot:'Снимок баланса'};
- document.getElementById('financeTable').innerHTML=ops.length?'<table><thead><tr><th>Дата</th><th>Операция</th><th class="right">Сумма / списание</th><th></th></tr></thead><tbody>'+ops.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(o=>{
-  let details='';
-  if(o.type==='snapshot') details=(Number(o.amountMinutes??o.minutes)||0).toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
-  else {
-   const mins=(Number(o.minutes)||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
-   if(o.type==='steam') details=(o.amountUsd!=null?Number(o.amountUsd).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' $':'Старая запись')+'<br><span class="muted">Списано: '+mins+' мин. · '+rub(money(o.minutes))+'</span>';
-   else details=(o.amountRub!=null?Number(o.amountRub).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽ до комиссии':'Старая запись')+'<br><span class="muted">На карту после комиссии 3%: '+(o.amountRub!=null?rub(Number(o.amountRub)*.97):'—')+'</span><br><span class="muted">Списано: '+mins+' мин. · '+rub(money(o.minutes))+'</span>';
-  }
+ const totalMinutes=rentals.reduce((n,x)=>n+(Number(x.minutes)||0),0),ledger=calcLedger(ops);
+ const snapshots=ops.filter(o=>o.type==='snapshot').slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ const latest=snapshots[0],snapshot=latest?Number(latest.amountMinutes??latest.minutes)||0:null;
+ document.getElementById('grossIncome').textContent=rub(money(totalMinutes));
+ document.getElementById('usedMinutes').textContent=totalMinutes.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
+ document.getElementById('sharedBalance').textContent=ledger.balance.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
+ document.getElementById('snapshotBalance').textContent=snapshot===null?'Нет снимка':snapshot.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
+ document.getElementById('balanceDifference').textContent=snapshot===null?'—':(snapshot-ledger.balance).toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.';
+ const names={transfer:'Перенос времени на счёт',steam:'Пополнение Steam',withdrawal:'Вывод на карту',snapshot:'Снимок баланса для сверки'};
+ document.getElementById('financeTable').innerHTML=ops.length?'<table><thead><tr><th>Дата</th><th>Операция</th><th class="right">Сумма / минуты</th><th></th></tr></thead><tbody>'+ops.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(o=>{
+  let details='';const mins=(Number(o.minutes)||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
+  if(o.type==='snapshot') details=mins+' мин. · только сверка';
+  else if(o.type==='transfer'){const gross=(Number(o.minutes)||0)/.9,fee=gross-(Number(o.minutes)||0);details='<strong>'+mins+' мин. зачислено</strong><br><span class="muted">До комиссии: '+gross.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин. · удержано: '+fee.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мин.</span>';}
+  else if(o.type==='steam') details=(o.amountUsd!=null?Number(o.amountUsd).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' $':'Старая запись')+'<br><span class="muted">Списано: '+mins+' мин. · '+rub(money(o.minutes))+'</span>';
+  else details=(o.amountRub!=null?Number(o.amountRub).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽ до комиссии':'Старая запись')+'<br><span class="muted">На карту после комиссии 3%: '+(o.amountRub!=null?rub(Number(o.amountRub)*.97):'—')+'</span><br><span class="muted">Списано: '+mins+' мин. · '+rub(money(o.minutes))+'</span>';
   return `<tr><td>${escapeHtml(o.date)}</td><td>${names[o.type]||o.type}${o.note?'<br><span class="muted">'+escapeHtml(o.note)+'</span>':''}</td><td class="right">${details}</td><td><button class="secondary delete-op" data-id="${escapeHtml(o.id)}" aria-label="Удалить операцию">Удалить</button></td></tr>`;
  }).join('')+'</tbody></table>':'<div class="empty">Операций пока нет.</div>';
  document.querySelectorAll('.delete-op').forEach(btn=>btn.onclick=async()=>{if(!confirm('Удалить эту финансовую операцию?'))return;await deleteOp(btn.dataset.id);await refresh();document.getElementById('financeStatus').innerHTML='<span class="ok">Операция удалена.</span>';});
- return {balance:bal,hasSnapshot};
 }
 function updateOpForm(){
- const type=document.getElementById('opType').value,isSnapshot=type==='snapshot',isWithdrawal=type==='withdrawal';
- document.getElementById('usdField').classList.toggle('hidden',!(!isSnapshot&&!isWithdrawal));
+ const type=document.getElementById('opType').value,isSnapshot=type==='snapshot',isWithdrawal=type==='withdrawal',isTransfer=type==='transfer';
+ document.getElementById('usdField').classList.toggle('hidden',type!=='steam');
  document.getElementById('rubField').classList.toggle('hidden',!isWithdrawal);
- document.getElementById('minutesLabel').textContent=isSnapshot?'Фактический остаток RentalGames, мин.':'Списано с общего баланса, мин.';
+ document.getElementById('minutesLabel').textContent=isSnapshot?'Фактический остаток по снимку, мин.':isTransfer?'Фактически зачислено на общий счёт после удержания 10%, мин.':'Списано с общего баланса, мин.';
+ document.getElementById('minutesHelp').textContent=isTransfer?'Введи именно количество минут, которое поступило на общий счёт. Приложение отдельно рассчитает исходную сумму и удержание 10%.':isSnapshot?'Снимок используется только для сравнения с расчётным балансом и не изменяет его.':'';
  document.getElementById('opUsd').required=type==='steam';document.getElementById('opRub').required=isWithdrawal;
- document.getElementById('opMinutes').placeholder=isSnapshot?'Например, 69940.52':'Например, 1200';
+ document.getElementById('opMinutes').placeholder=isSnapshot?'Например, 69940.52':isTransfer?'Например, 900':'Например, 1200';
 }
 document.getElementById('opType').onchange=updateOpForm;document.getElementById('opDate').value=new Date().toISOString().slice(0,10);updateOpForm();
 document.getElementById('saveOp').onclick=async()=>{
  const type=document.getElementById('opType').value,date=document.getElementById('opDate').value,amountUsd=Number(document.getElementById('opUsd').value),amountRub=Number(document.getElementById('opRub').value),minutes=Number(document.getElementById('opMinutes').value),note=norm(document.getElementById('opNote').value),status=document.getElementById('financeStatus');
  if(!date||!Number.isFinite(minutes)||minutes<=0||(type==='steam'&&(!Number.isFinite(amountUsd)||amountUsd<=0))||(type==='withdrawal'&&(!Number.isFinite(amountRub)||amountRub<=0))){status.innerHTML='<span class="err">Укажи дату, количество минут и сумму операции в нужной валюте.</span>';return;}
  const op={id:crypto.randomUUID(),type,date,minutes,note,createdAt:new Date().toISOString()};
- if(type==='snapshot')op.amountMinutes=minutes;else if(type==='steam')op.amountUsd=amountUsd;else op.amountRub=amountRub;
+ if(type==='snapshot')op.amountMinutes=minutes;else if(type==='steam')op.amountUsd=amountUsd;else if(type==='withdrawal')op.amountRub=amountRub;
  await putOp(op);document.getElementById('opUsd').value='';document.getElementById('opRub').value='';document.getElementById('opMinutes').value='';document.getElementById('opNote').value='';status.innerHTML='<span class="ok">Операция сохранена.</span>';await refresh();
 };
 document.getElementById('exportBtn').onclick=async()=>{const data=await all(),ops=await allOps();const blob=new Blob([JSON.stringify({version:2,exportedAt:new Date().toISOString(),rentals:data,financeOps:ops},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='rentalgames-backup.json';a.click();URL.revokeObjectURL(a.href);document.getElementById('backupStatus').textContent='Резервная копия подготовлена.'};
